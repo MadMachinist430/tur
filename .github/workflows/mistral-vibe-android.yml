@@ -1,0 +1,68 @@
+name: Mistral Vibe Android harness
+
+on:
+  push:
+    branches:
+    - master
+    - dev
+    - 'dev/**'
+    paths:
+    - 'tur/mistral-vibe/**'
+    - '.github/workflows/mistral-vibe-android.yml'
+  pull_request:
+    paths:
+    - 'tur/mistral-vibe/**'
+    - '.github/workflows/mistral-vibe-android.yml'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: mistral-vibe-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build-harness-core:
+    permissions:
+      contents: read
+    runs-on: ubuntu-26.04
+    steps:
+    - name: Clone repository
+      uses: actions/checkout@v6
+
+    - name: Merge repos
+      run: ./setup-environment.sh
+
+    - name: Enable zram
+      uses: ./.github/actions/zram
+      with:
+        algorithm: zstd
+        size: 16G
+        priority: 100
+        device_name: /dev/zram0
+
+    - name: Free additional disk space
+      run: ./scripts/free-space.sh
+
+    - name: Load builder with persistent build cache
+      run: ./scripts/run-docker.sh -m true
+
+    - name: Build Mistral Vibe and Android harness core
+      run: |
+        set +e
+        ./scripts/run-docker.sh -m -d ./build-package.sh -I -C -a aarch64 mistral-vibe 2>&1 | tee mistral-vibe-android-build.log
+        build_status=${PIPESTATUS[0]}
+        set -e
+        exit "$build_status"
+
+    - name: Verify source-built V8 path
+      if: always()
+      run: |
+        if grep -Eq 'Failed to download V8 prebuilt archive|HTTP Error 404' mistral-vibe-android-build.log; then
+          echo "::error::Android harness build attempted to download an unavailable V8 prebuilt archive."
+          exit 1
+        fi
+        if ! grep -Fq 'Using source-built librusty_v8' mistral-vibe-android-build.log; then
+          echo "::error::Build did not confirm the source-built Android V8 path."
+          exit 1
+        fi
