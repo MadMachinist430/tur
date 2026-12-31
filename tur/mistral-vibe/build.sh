@@ -10,7 +10,7 @@ TERMUX_PKG_DEPENDS="git, libandroid-support, openssl, python"
 TERMUX_PKG_RECOMMENDS="ripgrep"
 TERMUX_PKG_BUILD_IN_SRC=true
 TERMUX_PKG_SETUP_PYTHON=true
-# rusty_v8 has no Android prebuilt archives for 32-bit targets.
+# Keep unsupported 32-bit Android targets excluded; aarch64 builds V8 from source.
 TERMUX_PKG_EXCLUDED_ARCHES="arm, i686"
 TERMUX_PKG_AUTO_UPDATE=true
 # Build backends for --no-build-isolation (setuptools/wheel come from crossenv).
@@ -40,6 +40,7 @@ termux_step_configure() {
 	[[ -n "$v8_version" ]] || termux_error_exit "Failed to detect locked v8 crate version"
 
 	v8_dir="$TERMUX_PKG_CACHEDIR/librusty_v8-$v8_version"
+	echo "Using source-built librusty_v8 $v8_version for ${CARGO_TARGET_NAME}"
 	if [[ ! -d "$v8_dir" ]]; then
 		rm -rf "$v8_dir-tmp"
 		git clone --depth=1 --branch "v$v8_version" https://github.com/denoland/rusty_v8.git "$v8_dir-tmp"
